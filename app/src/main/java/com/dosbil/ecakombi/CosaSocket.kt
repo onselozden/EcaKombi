@@ -53,6 +53,7 @@ class CosaSocket(
     private fun body(path: String, method: String, data: JSONObject = JSONObject()) = JSONObject()
         .put("headers", JSONObject()
             .put("authToken", token)
+            .put("provider", "eca")
             .put("accept", "application/json, text/plain, */*")
             .put("content-type", "application/json;charset=utf-8"))
         .put("url", base + path)

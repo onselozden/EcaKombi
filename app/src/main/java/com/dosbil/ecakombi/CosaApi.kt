@@ -24,6 +24,7 @@ class CosaApi(var token: String? = null) {
         conn.doOutput = true
         conn.setRequestProperty("Content-Type", "application/json;charset=utf-8")
         conn.setRequestProperty("Accept", "application/json, text/plain, */*")
+        conn.setRequestProperty("provider", "eca")   // E.C.A. hesapları (COSA değil)
         token?.let { conn.setRequestProperty("authToken", it) }
 
         conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
