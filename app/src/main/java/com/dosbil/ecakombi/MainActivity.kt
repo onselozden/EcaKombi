@@ -145,6 +145,16 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    /** Hata kaybolmasın: pencere olarak göster, ham veriye de yaz. */
+    private fun showError(title: String, m: String) {
+        log("HATA $title: $m")
+        if (isFinishing) return
+        AlertDialog.Builder(this).setTitle(title).setMessage(m)
+            .setPositiveButton("Tamam", null)
+            .setNeutralButton("Ham veri") { _, _ -> showRaw() }.show()
+        refresh()
+    }
+
     private fun showMsg(m: String) {
         if (::tvMsg.isInitialized) tvMsg.text = m
         else Toast.makeText(this, m, Toast.LENGTH_LONG).show()
@@ -572,16 +582,16 @@ class MainActivity : Activity() {
         bgTask({
             api.setTargetTemperatures(ep.id, targets)
             ui.post { pendingTarget = null; showMsg("Hedef ${fmt(v)} yapıldı"); refresh() }
-        }, { m -> pendingTarget = null; showMsg(m); refresh() })
+        }, { m -> pendingTarget = null; showError("Hedef ayarlanamadı", m) })
     }
 
     private fun setOption(option: String) {
         val ep = current ?: return
         showMsg("Gönderiliyor…")
+        // Sunucu durum değişince modu kendisi Manuel'e çeviriyor (kayıtlarda tek olayda option+mode geliyor)
         bgTask({
-            if (status?.mode != "manual") api.setMode(ep.id, "manual")
-            api.setOption(ep.id, option); ui.post { refresh() }
-        })
+            api.setOption(ep.id, option); ui.post { showMsg(""); refresh() }
+        }, { m -> showError("Durum değiştirilemedi", m) })
     }
 
     private fun setMode(mode: String) {
@@ -589,7 +599,7 @@ class MainActivity : Activity() {
         showMsg("Gönderiliyor…")
         bgTask({
             api.setMode(ep.id, mode)
-            ui.post { refresh() }
-        })
+            ui.post { showMsg(""); refresh() }
+        }, { m -> showError("Mod değiştirilemedi", m) })
     }
 }
