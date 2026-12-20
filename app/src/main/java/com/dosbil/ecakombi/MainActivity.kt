@@ -154,7 +154,7 @@ class MainActivity : Activity() {
             this.hint = hint; setHintTextColor(dim); setTextColor(txt)
             background = bgShape(card, 12); setPadding(dp(16), dp(14), dp(16), dp(14))
             inputType = if (pass) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                        else InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+                        else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
         }
         val email = field("E-posta", false).apply { setText(prefs.getString("email", "")) }
         val pass = field("Şifre", true)
@@ -165,7 +165,7 @@ class MainActivity : Activity() {
         val btn = button("Giriş") {}.apply { background = bgShape(accent, 12) }
         btn.setOnClickListener {
             btn.isEnabled = false; err.text = "Giriş yapılıyor…"
-            val e = email.text.toString().trim(); val p = pass.text.toString()
+            val e = email.text.toString().trim().lowercase(Locale.ROOT); val p = pass.text.toString()
             bgTask({
                 val t = api.login(e, p)
                 prefs.edit().putString("token", t).putString("email", e).apply()
