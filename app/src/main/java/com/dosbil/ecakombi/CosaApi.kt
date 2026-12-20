@@ -62,6 +62,13 @@ class CosaApi(var token: String? = null) {
 
     fun getInfo(): JSONObject = post("/api/users/getInfo/")
 
+    /** Günlük rapor (4.3.0 ile aynı). start null = son 24 saat, yoksa "yyyy-MM-dd". */
+    fun getReport(endpoint: String, start: String?): JSONObject {
+        val b = JSONObject().put("endpoint", endpoint)
+        if (start != null) b.put("start", start)
+        return post("/api/endpoints/getReportsAnalyzed", b)
+    }
+
     /** Bekleyen davetleri kabul eder, kabul edilen sayısını döner. */
     fun acceptInvitations(): Int {
         val arr = post("/api/users/getNotifications").optJSONArray("notifications") ?: return 0

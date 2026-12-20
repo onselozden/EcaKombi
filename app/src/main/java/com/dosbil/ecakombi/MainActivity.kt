@@ -51,6 +51,9 @@ class MainActivity : Activity() {
     private val optionButtons = mutableMapOf<String, Button>()
     private val modeButtons = mutableMapOf<String, Button>()
     private var tvMode: TextView? = null
+    private var btnOption: Button? = null
+    private var btnMode: Button? = null
+    private val optionNames = linkedMapOf("home" to "Evde", "away" to "Dışarıda", "sleep" to "Uyku", "custom" to "Özel", "frozen" to "Kapalı")
     private val modeNames = linkedMapOf("manual" to "Manuel", "schedule" to "Haftalık Program", "auto" to "Otomatik")
 
     private val refreshLoop = object : Runnable {
@@ -227,7 +230,6 @@ class MainActivity : Activity() {
         }
         top.addView(tvName, lp(0, weight = 1f))
         if (endpoints.size > 1) top.addView(button("Cihaz") { pickDevice() }, lp(LinearLayout.LayoutParams.WRAP_CONTENT))
-        top.addView(button("Mod") { pickMode() }, lp(LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
         top.addView(button("⟳") { refresh() }, lp(dp(52)).apply { leftMargin = dp(8) })
         top.addView(button("Çıkış") { logout() }, lp(LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
         root.addView(top)
@@ -254,8 +256,8 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL; background = bgShape(card, 24)
             setPadding(dp(12), dp(12), dp(12), dp(12))
         }
-        val minus = button("−") { changeTarget(-0.5) }.apply { textSize = 28f }
-        val plus = button("+") { changeTarget(+0.5) }.apply { textSize = 28f; background = bgShape(accent, 12) }
+        val minus = button("−") { changeTarget(-0.1) }.apply { textSize = 28f }
+        val plus = button("+") { changeTarget(+0.1) }.apply { textSize = 28f; background = bgShape(accent, 12) }
         val mid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
         mid.addView(text("Hedef", 13f, dim))
         tvTarget = text("--", 36f, accent, true)
@@ -265,20 +267,15 @@ class MainActivity : Activity() {
         tgt.addView(plus, lp(dp(64), dp(64)))
         root.addView(tgt, lp(top = 14))
 
-        // Seçenekler
-        root.addView(text("Durum", 14f, dim), lp(top = 22))
-        val opts = listOf("home" to "Evde", "away" to "Dışarı", "sleep" to "Uyku", "custom" to "Özel", "frozen" to "Kapalı")
-        val optRow = LinearLayout(this)
-        opts.forEachIndexed { i, (k, label) ->
-            val b = button(label) { setOption(k) }.apply { textSize = 13f }
-            optionButtons[k] = b
-            optRow.addView(b, lp(0, dp(48), 1f).apply { if (i > 0) leftMargin = dp(6) })
-        }
-        root.addView(optRow, lp(top = 8))
-
-        // Mod: ana ekranda değil, ayrı menüden (yanlışlıkla değişmesin)
-        tvMode = text("", 14f, dim)
-        root.addView(tvMode, lp(top = 18))
+        // Durum ve Mod ayrı menülerden (yanlışlıkla değişmesin), Grafik ayrı ekranda
+        val menuRow = LinearLayout(this)
+        btnOption = button("Durum") { pickOption() }.apply { textSize = 14f }
+        btnMode = button("Mod") { pickMode() }.apply { textSize = 14f }
+        val btnChart = button("📈 Grafik") { openReport() }.apply { textSize = 14f }
+        menuRow.addView(btnOption, lp(0, dp(52), 1f))
+        menuRow.addView(btnMode, lp(0, dp(52), 1f).apply { leftMargin = dp(8) })
+        menuRow.addView(btnChart, lp(0, dp(52), 1f).apply { leftMargin = dp(8) })
+        root.addView(menuRow, lp(top = 14))
 
         tvMsg = text("", 13f, dim).apply { gravity = Gravity.CENTER }
         root.addView(tvMsg, lp(top = 20))
@@ -307,6 +304,25 @@ class MainActivity : Activity() {
             }
             .setNegativeButton("Kapat", null)
             .show()
+    }
+
+    private fun pickOption() {
+        val keys = optionNames.keys.toList()
+        val cur = live.optString("option", "").ifEmpty { status?.option ?: "" }
+        AlertDialog.Builder(this)
+            .setTitle("Durum seç")
+            .setSingleChoiceItems(optionNames.values.toTypedArray(), keys.indexOf(cur)) { d, i ->
+                d.dismiss()
+                if (keys[i] != cur) setOption(keys[i])
+            }
+            .setNegativeButton("Vazgeç", null)
+            .show()
+    }
+
+    private fun openReport() {
+        val ep = current ?: return
+        startActivity(android.content.Intent(this, ReportActivity::class.java)
+            .putExtra("token", api.token).putExtra("endpoint", ep.id))
     }
 
     private fun pickMode() {
@@ -347,10 +363,13 @@ class MainActivity : Activity() {
         })
     }
 
+    private fun curOpt(s: CosaApi.Status) = live.optString("option", "").ifEmpty { s.option }
+
     private fun currentTargetOf(s: CosaApi.Status): Double? {
-        val o = s.option
+        val o = curOpt(s)
+        liveNum(o + "Temperature")?.let { return it }
         return if (o in listOf("home", "away", "sleep", "custom") && s.targets.has(o))
-            s.targets.optDouble(o) else s.targetTemperature
+            s.targets.optDouble(o) else (liveNum("targetTemperature") ?: s.targetTemperature)
     }
 
     private fun render(s: CosaApi.Status) {
@@ -370,22 +389,22 @@ class MainActivity : Activity() {
         tvInfo.text = parts.joinToString("  •  ")
         tvFlame.text = when (combi) { "on" -> "🔥 Kombi yanıyor"; "off" -> "Kombi beklemede"; else -> "" }
         tvFlame.setTextColor(if (combi == "on") accent else dim)
-        if (pendingTarget == null) tvTarget.text = if (s.option == "frozen") "Kapalı" else fmt(currentTargetOf(s))
+        if (pendingTarget == null) tvTarget.text = if (curOpt(s) == "frozen") "Kapalı" else fmt(currentTargetOf(s))
 
         val opt = live.optString("option", "").ifEmpty { s.option }
         val mod = live.optString("mode", "").ifEmpty { s.mode }
-        optionButtons.forEach { (k, b) -> b.background = bgShape(if (k == opt) accent else card, 12) }
-        tvMode?.text = "Mod: " + (modeNames[mod] ?: mod)
+        btnOption?.text = "Durum: " + (optionNames[opt] ?: opt)
+        btnMode?.text = "Mod: " + (modeNames[mod] ?: mod)
         tvMsg.text = "Güncellendi: " + java.text.SimpleDateFormat("HH:mm:ss", Locale("tr")).format(java.util.Date())
     }
 
     private fun changeTarget(delta: Double) {
         val s = status ?: return
-        if (s.option !in listOf("home", "away", "sleep", "custom")) {
+        if (curOpt(s) !in listOf("home", "away", "sleep", "custom")) {
             showMsg("Önce Evde / Dışarıda / Uyku / Özel seç"); return
         }
         val base = pendingTarget ?: currentTargetOf(s) ?: 20.0
-        val v = (base + delta).coerceIn(5.0, 32.0)
+        val v = (Math.round((base + delta) * 10) / 10.0).coerceIn(5.0, 32.0)
         pendingTarget = v
         tvTarget.text = fmt(v)
         ui.removeCallbacks(sendTarget)
@@ -395,8 +414,11 @@ class MainActivity : Activity() {
     private fun applyTarget() {
         val s = status ?: return; val ep = current ?: return
         val v = pendingTarget ?: return
-        val targets = JSONObject(s.targets.toString()).put(s.option, v)
-        listOf("home", "away", "sleep", "custom").forEach { if (!targets.has(it)) targets.put(it, 20.0) }
+        val targets = JSONObject()
+        listOf("home", "away", "sleep", "custom").forEach { k ->
+            targets.put(k, liveNum(k + "Temperature") ?: s.targets.optDouble(k).takeIf { !it.isNaN() } ?: 20.0)
+        }
+        targets.put(curOpt(s), v)
         showMsg("Gönderiliyor…")
         bgTask({
             api.setTargetTemperatures(ep.id, targets)
