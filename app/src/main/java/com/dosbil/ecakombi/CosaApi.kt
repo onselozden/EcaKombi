@@ -9,6 +9,9 @@ import java.net.URL
  * Uç noktalar orijinal APK 4.3.0'dan çıkarıldı.
  */
 class CosaApi(var token: String? = null) {
+    /** Her istek/cevap buraya yazılır (ham veri ekranında görünür). */
+    var logger: ((String) -> Unit)? = null
+
 
     companion object {
         const val BASE = "https://kiwi.cosa.com.tr"
@@ -37,10 +40,14 @@ class CosaApi(var token: String? = null) {
         val json = try { JSONObject(text) } catch (e: Exception) {
             throw ApiException("HTTP $code: ${text.take(200)}")
         }
-        if (code == 401 || code == 403) throw ApiException("Oturum süresi doldu, tekrar giriş yap")
+        if (!path.contains("getTelemetries") && !path.contains("getEndpoint"))
+            logger?.invoke("$path ${body.toString().take(150)} -> HTTP $code ${text.take(300)}")
+        val apiCode = json.optInt("code", 0)
+        // Web panelindeki gibi: sadece 104/105 (ve 401) oturum hatası
+        if (code == 401 || apiCode == 104 || apiCode == 105) throw ApiException("Oturum süresi doldu, tekrar giriş yap")
         if (code !in 200..299 || json.optInt("ok", 1) == 0) {
-            val msg = json.optString("message", json.optString("error", json.optString("code", "HTTP $code")))
-            throw ApiException(msg)
+            val msg = json.optString("message", json.optString("error", ""))
+            throw ApiException("Hata (HTTP $code, kod $apiCode) $msg".trim())
         }
         return json
     }

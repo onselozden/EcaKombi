@@ -60,6 +60,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = bg
         api.token = prefs.getString("token", null)
+        api.logger = { m -> log("istek: $m") }
         if (api.token == null) showLogin() else loadEndpoints()
     }
 
