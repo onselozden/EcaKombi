@@ -195,12 +195,13 @@ class MainActivity : Activity() {
         })
         bgTask({
             userInfo = runCatching { api.getInfo() }.getOrNull()
+            runCatching { api.acceptInvitations() }
             val list = api.getEndpoints()
             ui.post {
                 endpoints = list
                 if (list.isEmpty()) { Toast.makeText(this, "Hesapta cihaz yok", Toast.LENGTH_LONG).show(); showLogin(); return@post }
                 val saved = prefs.getString("endpoint", null)
-                current = list.firstOrNull { it.id == saved } ?: list[0]
+                current = list.firstOrNull { it.id == saved && it.connected } ?: list.firstOrNull { it.connected } ?: list.firstOrNull { it.id == saved } ?: list[0]
                 showMain()
                 startSocket()
                 ui.post(refreshLoop)
@@ -314,7 +315,7 @@ class MainActivity : Activity() {
     private fun pickDevice() {
         AlertDialog.Builder(this)
             .setTitle("Cihaz seç")
-            .setItems(endpoints.map { it.name }.toTypedArray()) { _, i ->
+            .setItems(endpoints.map { it.name + (if (it.connected) "  (bağlı)" else "") }.toTypedArray()) { _, i ->
                 current = endpoints[i]
                 prefs.edit().putString("endpoint", current!!.id).apply()
                 tvName.text = current!!.name

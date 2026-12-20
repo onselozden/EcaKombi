@@ -54,13 +54,29 @@ class CosaApi(var token: String? = null) {
 
     fun getInfo(): JSONObject = post("/api/users/getInfo/")
 
-    data class Endpoint(val id: String, val name: String)
+    /** Bekleyen davetleri kabul eder, kabul edilen sayısını döner. */
+    fun acceptInvitations(): Int {
+        val arr = post("/api/users/getNotifications").optJSONArray("notifications") ?: return 0
+        var n = 0
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (o.optString("type") != "invitation") continue
+            val inv = o.optJSONObject("data")?.optString("invitation") ?: continue
+            runCatching {
+                post("/api/users/acceptInvitation", JSONObject().put("invitation", inv).put("notification", o.optString("id")))
+                n++
+            }
+        }
+        return n
+    }
+
+    data class Endpoint(val id: String, val name: String, val connected: Boolean = false)
 
     fun getEndpoints(): List<Endpoint> {
         val arr = post("/api/endpoints/getEndpoints").optJSONArray("endpoints") ?: return emptyList()
         return (0 until arr.length()).map {
             val o = arr.getJSONObject(it)
-            Endpoint(o.optString("id", o.optString("_id")), o.optString("name", "Termostat"))
+            Endpoint(o.optString("id", o.optString("_id")), o.optString("name", "Termostat"), o.optBoolean("isConnected", false))
         }
     }
 
