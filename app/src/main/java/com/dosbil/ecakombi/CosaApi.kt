@@ -156,9 +156,10 @@ class CosaApi(var token: String? = null) {
 
         return Status(
             name = e.optString("name", "Termostat"),
-            temperature = tel.dbl("temperature", "currentTemperature", "roomTemperature")
-                ?: r.dbl("temperature", "currentTemperature", "roomTemperature"),
-            humidity = tel.dbl("humidity", "currentHumidity") ?: r.dbl("humidity", "currentHumidity"),
+            temperature = e.optDouble("temperature").takeIf { !it.isNaN() }
+                ?: tel.optJSONObject("lastTemperature")?.optDouble("temperature")?.takeIf { !it.isNaN() },
+            humidity = e.optDouble("humidity").takeIf { !it.isNaN() }
+                ?: tel.optJSONObject("lastHumidity")?.optDouble("humidity")?.takeIf { !it.isNaN() },
             targetTemperature = r.dbl("targetTemperature"),
             combiOn = when (combi) { "", "connectionlost" -> null; "on", "true", "1" -> true; else -> false },
             connected = connected,
@@ -177,6 +178,11 @@ class CosaApi(var token: String? = null) {
     /** option: home | away | sleep | custom | frozen */
     fun setOption(id: String, option: String) {
         post("/api/endpoints/setOption", JSONObject().put("endpoint", id).put("option", option))
+    }
+
+    /** schedule: {"monday": {"0":"sleep","420":"home",...}, ...} */
+    fun setSchedule(id: String, schedule: JSONObject) {
+        post("/api/endpoints/setSchedule", JSONObject().put("endpoint", id).put("schedule", schedule))
     }
 
     fun setTargetTemperatures(id: String, targets: JSONObject) {

@@ -24,9 +24,9 @@ class ReportActivity : Activity() {
     private var dayOffset = 0          // 0 = son 24 saat, -1 = dün ...
     private var endpointId = ""
 
-    private val bg = Color.parseColor("#0F1115")
-    private val card = Color.parseColor("#1A1D24")
-    private val dim = Color.parseColor("#8A8F98")
+    private val bg = Color.BLACK
+    private val card = Color.parseColor("#1C1C1E")
+    private val dim = Color.parseColor("#8E8E93")
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun shape(c: Int) = GradientDrawable().apply { setColor(c); cornerRadius = dp(12).toFloat() }
@@ -77,6 +77,24 @@ class ReportActivity : Activity() {
         load()
     }
 
+    companion object {
+        fun parse(r: JSONObject): List<ChartView.P> {
+            val data = r.optJSONObject("report")?.optJSONArray("data")
+            val pts = mutableListOf<ChartView.P>()
+            val iso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+            if (data != null) for (i in 0 until data.length()) {
+                val o = data.optJSONObject(i) ?: continue
+                val t = runCatching { iso.parse(o.optString("time"))!!.time }.getOrNull() ?: continue
+                fun d(k: String) = if (o.has(k) && !o.isNull(k)) o.optDouble(k).takeIf { !it.isNaN() } else null
+                fun b(k: String) = if (o.has(k) && !o.isNull(k)) o.optBoolean(k) else null
+                pts += ChartView.P(t, d("temperature"), d("outsideTemperature"), d("targetTemperature"),
+                    b("combiStateOn"), b("offline") == true || b("pairLost") == true)
+            }
+            pts.sortBy { it.t }
+            return pts
+        }
+    }
+
     private fun load() {
         val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, dayOffset) }
         val start = if (dayOffset == 0) null else SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
@@ -85,19 +103,7 @@ class ReportActivity : Activity() {
         tvSum.text = "Yükleniyor…"
         Thread {
             try {
-                val r = api.getReport(endpointId, start)
-                val data = r.optJSONObject("report")?.optJSONArray("data")
-                val pts = mutableListOf<ChartView.P>()
-                val iso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
-                if (data != null) for (i in 0 until data.length()) {
-                    val o = data.optJSONObject(i) ?: continue
-                    val t = runCatching { iso.parse(o.optString("time"))!!.time }.getOrNull() ?: continue
-                    fun d(k: String) = if (o.has(k) && !o.isNull(k)) o.optDouble(k).takeIf { !it.isNaN() } else null
-                    fun b(k: String) = if (o.has(k) && !o.isNull(k)) o.optBoolean(k) else null
-                    pts += ChartView.P(t, d("temperature"), d("outsideTemperature"), d("targetTemperature"),
-                        b("combiStateOn"), b("offline") == true || b("pairLost") == true)
-                }
-                pts.sortBy { it.t }
+                val pts = parse(api.getReport(endpointId, start))
                 // Gün penceresi
                 val from: Long; val to: Long
                 if (dayOffset == 0) { to = System.currentTimeMillis(); from = to - 24 * 3600_000L }
@@ -122,6 +128,7 @@ class ReportActivity : Activity() {
 }
 
 class ChartView(ctx: Context) : View(ctx) {
+    var compact = false
     data class P(val t: Long, val temp: Double?, val out: Double?, val target: Double?, val combi: Boolean?, val offline: Boolean)
 
     private var pts = listOf<P>()
@@ -131,15 +138,15 @@ class ChartView(ctx: Context) : View(ctx) {
     private val spans = mutableListOf<Pair<Long, Long>>()
 
     private val d = resources.displayMetrics.density
-    private val pSpan = Paint().apply { color = Color.parseColor("#552F80ED") }
-    private val pIn = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FF6A2B"); strokeWidth = 2.5f * d; style = Paint.Style.STROKE }
-    private val pOut = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#B0B6C0"); strokeWidth = 2f * d; style = Paint.Style.STROKE }
+    private val pSpan = Paint().apply { color = Color.parseColor("#590A84FF") }
+    private val pIn = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FF9F0A"); strokeWidth = 2.5f * d; style = Paint.Style.STROKE }
+    private val pOut = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#8E8E93"); strokeWidth = 2f * d; style = Paint.Style.STROKE }
     private val pTgt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#FFC24B"); strokeWidth = 1.5f * d; style = Paint.Style.STROKE
+        color = Color.parseColor("#FFFFFF"); strokeWidth = 1.5f * d; style = Paint.Style.STROKE
         pathEffect = DashPathEffect(floatArrayOf(6 * d, 5 * d), 0f)
     }
-    private val pGrid = Paint().apply { color = Color.parseColor("#2A2E37"); strokeWidth = 1f * d }
-    private val pTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#8A8F98"); textSize = 11f * d }
+    private val pGrid = Paint().apply { color = Color.parseColor("#2C2C2E"); strokeWidth = 1f * d }
+    private val pTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#8E8E93"); textSize = 11f * d }
 
     fun set(p: List<P>, f: Long, t: Long) {
         pts = p; from = f; to = t
@@ -162,7 +169,8 @@ class ChartView(ctx: Context) : View(ctx) {
     }
 
     override fun onDraw(c: Canvas) {
-        val L = 34 * d; val R = width - 8 * d; val T = 8 * d; val B = height - 22 * d
+        val L = if (compact) 0f else 34 * d; val R = width - (if (compact) 0f else 8 * d)
+        val T = if (compact) 2 * d else 8 * d; val B = height - (if (compact) 2 * d else 22 * d)
         val vals = pts.filter { it.t in from..to }.flatMap { listOfNotNull(it.temp, it.out, it.target) }
         var lo = (vals.minOrNull() ?: 15.0).let { Math.floor(it) - 1 }
         var hi = (vals.maxOrNull() ?: 25.0).let { Math.ceil(it) + 1 }
@@ -173,11 +181,11 @@ class ChartView(ctx: Context) : View(ctx) {
         // Izgara ve etiketler
         val stepY = if (hi - lo > 12) 5 else if (hi - lo > 6) 2 else 1
         var v = Math.ceil(lo / stepY) * stepY
-        while (v <= hi) { c.drawLine(L, y(v), R, y(v), pGrid); c.drawText("${v.toInt()}°", 2 * d, y(v) + 4 * d, pTxt); v += stepY }
+        while (!compact && v <= hi) { c.drawLine(L, y(v), R, y(v), pGrid); c.drawText("${v.toInt()}°", 2 * d, y(v) + 4 * d, pTxt); v += stepY }
         val cal = Calendar.getInstance().apply { timeInMillis = from; set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
         while (cal.timeInMillis <= to) {
             val h = cal.get(Calendar.HOUR_OF_DAY)
-            if (cal.timeInMillis >= from && h % 3 == 0) {
+            if (!compact && cal.timeInMillis >= from && h % 3 == 0) {
                 val xx = x(cal.timeInMillis)
                 c.drawLine(xx, T, xx, B, pGrid)
                 c.drawText(String.format("%02d", h), xx - 6 * d, height - 6 * d, pTxt)

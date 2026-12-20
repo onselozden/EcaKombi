@@ -35,18 +35,16 @@ class MainActivity : Activity() {
     private var tvUser: TextView? = null
 
     // Renkler
-    private val bg = Color.parseColor("#0F1115")
-    private val card = Color.parseColor("#1A1D24")
-    private val accent = Color.parseColor("#FF6A2B")
+    private val bg = Color.BLACK
+    private val card = Color.parseColor("#1C1C1E")
+    private val accent = Color.parseColor("#FF9F0A")
     private val txt = Color.WHITE
-    private val dim = Color.parseColor("#8A8F98")
+    private val dim = Color.parseColor("#8E8E93")
 
     // Ana ekran görünümleri
     private lateinit var tvName: TextView
     private lateinit var tvTemp: TextView
-    private lateinit var tvInfo: TextView
     private lateinit var tvTarget: TextView
-    private lateinit var tvFlame: TextView
     private lateinit var tvMsg: TextView
     private val optionButtons = mutableMapOf<String, Button>()
     private val modeButtons = mutableMapOf<String, Button>()
@@ -63,7 +61,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = bg
+        window.statusBarColor = Ui.BG
         api.token = prefs.getString("token", null)
         api.logger = { m -> log("istek: $m") }
         if (api.token == null) showLogin() else loadEndpoints()
@@ -235,73 +233,151 @@ class MainActivity : Activity() {
         }, { m -> Toast.makeText(this, m, Toast.LENGTH_LONG).show(); showLogin() })
     }
 
-    // ---------- ana ekran ----------
+    // ---------- ana ekran (iOS tarzı) ----------
+    private lateinit var tvHeader: TextView
+    private lateinit var tvHum: TextView
+    private lateinit var tvPill: TextView
+    private lateinit var slider: VSlider
+    private lateinit var tvOptIcon: TextView
+    private lateinit var tvOptVal: TextView
+    private lateinit var tvModeIcon: TextView
+    private lateinit var tvModeVal: TextView
+    private lateinit var tvTodaySum: TextView
+    private lateinit var miniChart: ChartView
+    private var lastReportLoad = 0L
+
+    private fun iosCard() = LinearLayout(this).apply { background = Ui.round(Ui.CARD, dp(20).toFloat()) }
+
+    private fun tile(label: String, onClick: () -> Unit, iconOut: (TextView) -> Unit, valOut: (TextView) -> Unit) =
+        iosCard().apply {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(12), dp(12), dp(12))
+            val ic = text("", 17f).apply { gravity = Gravity.CENTER }
+            addView(ic, LinearLayout.LayoutParams(dp(36), dp(36)))
+            val col = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0) }
+            col.addView(text(label, 12f, Ui.GRAY))
+            val v = text("--", 15f, bold = true)
+            col.addView(v)
+            addView(col)
+            iconOut(ic); valOut(v)
+            setOnClickListener { onClick() }
+        }
+
     private fun showMain() {
-        val scroll = ScrollView(this).apply { setBackgroundColor(bg) }
+        window.statusBarColor = Ui.BG
+        val scroll = ScrollView(this).apply { setBackgroundColor(Ui.BG) }
         val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(28), dp(20), dp(28))
+            orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(22), dp(18), dp(24))
         }
         scroll.addView(root)
 
-        // Üst satır
-        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        tvName = text(current?.name ?: "", 22f, bold = true).apply {
-            setOnLongClickListener { showRaw(); true }   // uzun bas: ham veri
+        // Başlık
+        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val hcol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        tvHeader = text("Bağlanıyor…", 13f, Ui.GRAY)
+        hcol.addView(tvHeader)
+        tvName = text(current?.name ?: "Kombi", 28f, bold = true).apply {
+            setOnLongClickListener { showRaw(); true }
         }
-        top.addView(tvName, lp(0, weight = 1f))
-        if (endpoints.size > 1) top.addView(button("Cihaz") { pickDevice() }, lp(LinearLayout.LayoutParams.WRAP_CONTENT))
-        top.addView(button("⟳") { refresh() }, lp(dp(52)).apply { leftMargin = dp(8) })
-        top.addView(button("Çıkış") { confirmLogout() }, lp(LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
-        root.addView(top)
-        val u = userInfo?.optJSONObject("user") ?: userInfo
-        tvUser = text("Hesap: " + (u?.optString("email") ?: "?") + "  •  " + (u?.optString("id")?.take(8) ?: "?"), 12f, dim)
-        root.addView(tvUser, lp(top = 4))
-
-        // Sıcaklık kartı
-        val big = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            background = bgShape(card, 24); setPadding(dp(16), dp(24), dp(16), dp(24))
+        hcol.addView(tvName)
+        head.addView(hcol, lp(0, weight = 1f))
+        val more = text("⋯", 22f, Ui.GRAY).apply {
+            gravity = Gravity.CENTER; background = Ui.circle(Ui.CARD)
+            setOnClickListener { showMenu() }
         }
-        big.addView(text("Oda sıcaklığı", 14f, dim))
-        tvTemp = text("--", 64f, bold = true)
-        big.addView(tvTemp)
-        tvInfo = text("", 14f, dim)
-        big.addView(tvInfo)
-        tvFlame = text("", 16f, bold = true).apply { setPadding(0, dp(10), 0, 0) }
-        big.addView(tvFlame)
-        root.addView(big, lp(top = 20))
+        head.addView(more, LinearLayout.LayoutParams(dp(38), dp(38)))
+        root.addView(head)
 
-        // Hedef sıcaklık
-        val tgt = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL; background = bgShape(card, 24)
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+        // Sıcaklık kartı + dikey sürgü
+        val row = LinearLayout(this)
+        val left = iosCard().apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(16)) }
+        left.addView(text("Oda", 13f, Ui.GRAY))
+        tvTemp = text("--", 50f).apply { typeface = Typeface.create("sans-serif-light", Typeface.NORMAL) }
+        left.addView(tvTemp)
+        tvHum = text("", 13f, Ui.GRAY)
+        left.addView(tvHum)
+        left.addView(View(this).apply { setBackgroundColor(Ui.SEP) }, lp(h = 1, top = 14))
+        left.addView(text("Hedef", 13f, Ui.GRAY), lp(top = 12))
+        tvTarget = text("--", 30f, Ui.ORANGE, true)
+        left.addView(tvTarget)
+        tvPill = text("", 12f, Ui.ORANGE).apply { setPadding(dp(10), dp(4), dp(10), dp(4)) }
+        left.addView(tvPill, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        row.addView(left, lp(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
+
+        val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+        fun stepBtn(s: String, d: Double) = text(s, 22f).apply {
+            gravity = Gravity.CENTER; background = Ui.round(Ui.CARD, dp(12).toFloat())
+            setOnClickListener { changeTarget(d) }
         }
-        val minus = button("−") { changeTarget(-0.1) }.apply { textSize = 28f }
-        val plus = button("+") { changeTarget(+0.1) }.apply { textSize = 28f; background = bgShape(accent, 12) }
-        val mid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
-        mid.addView(text("Hedef", 13f, dim))
-        tvTarget = text("--", 36f, accent, true)
-        mid.addView(tvTarget)
-        tgt.addView(minus, lp(dp(64), dp(64)))
-        tgt.addView(mid, lp(0, weight = 1f))
-        tgt.addView(plus, lp(dp(64), dp(64)))
-        root.addView(tgt, lp(top = 14))
+        right.addView(stepBtn("+", +0.1), LinearLayout.LayoutParams(dp(56), dp(40)))
+        slider = VSlider(this).apply {
+            onChange = { v -> if (canAdjust()) { pendingTarget = v; tvTarget.text = fmt(v); ui.removeCallbacks(sendTarget) } }
+            onRelease = { if (canAdjust()) ui.postDelayed(sendTarget, 600) else showMsg("Önce Evde / Dışarıda / Uyku / Özel seç") }
+        }
+        right.addView(slider, LinearLayout.LayoutParams(dp(92), dp(210)).apply { topMargin = dp(8); bottomMargin = dp(8) })
+        right.addView(stepBtn("−", -0.1), LinearLayout.LayoutParams(dp(56), dp(40)))
+        row.addView(right, LinearLayout.LayoutParams(dp(92), LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(12) })
+        root.addView(row, lp(top = 14))
 
-        // Durum ve Mod ayrı menülerden (yanlışlıkla değişmesin), Grafik ayrı ekranda
-        val menuRow = LinearLayout(this)
-        btnOption = button("Durum") { pickOption() }.apply { textSize = 14f }
-        btnMode = button("Mod") { pickMode() }.apply { textSize = 14f }
-        val btnChart = button("📈 Grafik") { openReport() }.apply { textSize = 14f }
-        menuRow.addView(btnOption, lp(0, dp(52), 1f))
-        menuRow.addView(btnMode, lp(0, dp(52), 1f).apply { leftMargin = dp(8) })
-        menuRow.addView(btnChart, lp(0, dp(52), 1f).apply { leftMargin = dp(8) })
-        root.addView(menuRow, lp(top = 14))
+        // Durum / Mod kartları
+        val tiles = LinearLayout(this)
+        tiles.addView(tile("Durum", { pickOption() }, { tvOptIcon = it }, { tvOptVal = it }), lp(0, weight = 1f))
+        tiles.addView(tile("Mod", { pickMode() }, { tvModeIcon = it }, { tvModeVal = it }), lp(0, weight = 1f).apply { leftMargin = dp(10) })
+        root.addView(tiles, lp(top = 12))
 
-        tvMsg = text("", 13f, dim).apply { gravity = Gravity.CENTER }
-        root.addView(tvMsg, lp(top = 20))
+        // Bugün kartı (mini grafik)
+        val today = iosCard().apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12))
+            setOnClickListener { openReport() }
+        }
+        val trow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        trow.addView(text("Bugün", 15f, bold = true), lp(0, weight = 1f))
+        tvTodaySum = text("›", 13f, Ui.GRAY)
+        trow.addView(tvTodaySum)
+        today.addView(trow)
+        miniChart = ChartView(this).apply { compact = true; isClickable = false }
+        today.addView(miniChart, lp(h = dp(70), top = 8))
+        root.addView(today, lp(top = 10))
+
+        tvMsg = text("", 12f, Ui.GRAY).apply { gravity = Gravity.CENTER }
+        root.addView(tvMsg, lp(top = 14))
 
         setContentView(scroll)
         status?.let { render(it) }
+        loadToday(force = true)
+    }
+
+    private fun canAdjust() = status?.let { curOpt(it) in listOf("home", "away", "sleep", "custom") } ?: false
+
+    private fun loadToday(force: Boolean = false) {
+        val ep = current ?: return
+        if (!::miniChart.isInitialized) return
+        if (!force && System.currentTimeMillis() - lastReportLoad < 5 * 60_000) return
+        lastReportLoad = System.currentTimeMillis()
+        Thread {
+            runCatching {
+                val pts = ReportActivity.parse(api.getReport(ep.id, null))
+                val to = System.currentTimeMillis(); val from = to - 24 * 3600_000L
+                ui.post {
+                    miniChart.set(pts, from, to)
+                    val on = miniChart.onMillis
+                    tvTodaySum.text = "${on / 3600_000} sa ${(on / 60_000) % 60} dk çalıştı  ›"
+                }
+            }
+        }.start()
+    }
+
+    private fun showMenu() {
+        val items = mutableListOf("Yenile", "Ham veri")
+        if (endpoints.size > 1) items.add(0, "Cihaz seç")
+        items += "Çıkış"
+        AlertDialog.Builder(this).setItems(items.toTypedArray()) { _, i ->
+            when (items[i]) {
+                "Cihaz seç" -> pickDevice()
+                "Yenile" -> { refresh(); loadToday(force = true) }
+                "Ham veri" -> showRaw()
+                "Çıkış" -> confirmLogout()
+            }
+        }.show()
     }
 
     private fun showRaw() {
@@ -345,6 +421,19 @@ class MainActivity : Activity() {
             .putExtra("token", api.token).putExtra("endpoint", ep.id))
     }
 
+    private fun openSchedule() {
+        val ep = current ?: return
+        val e = status?.raw?.optJSONObject("endpoint")
+        val sched = live.optJSONObject("schedule") ?: e?.optJSONObject("schedule") ?: JSONObject()
+        val temps = JSONObject()
+        listOf("home", "away", "sleep", "custom").forEach { k ->
+            (liveNum(k + "Temperature") ?: e?.optDouble(k + "Temperature")?.takeIf { !it.isNaN() })?.let { temps.put(k, it) }
+        }
+        startActivity(android.content.Intent(this, ScheduleActivity::class.java)
+            .putExtra("token", api.token).putExtra("endpoint", ep.id)
+            .putExtra("schedule", sched.toString()).putExtra("temps", temps.toString()))
+    }
+
     private fun pickMode() {
         val keys = modeNames.keys.toList()
         val cur = live.optString("mode", "").ifEmpty { status?.mode ?: "" }
@@ -354,6 +443,7 @@ class MainActivity : Activity() {
                 d.dismiss()
                 if (keys[i] != cur) setMode(keys[i])
             }
+            .setNeutralButton("Programı düzenle") { _, _ -> openSchedule() }
             .setNegativeButton("Vazgeç", null)
             .show()
     }
@@ -393,29 +483,38 @@ class MainActivity : Activity() {
     }
 
     private fun render(s: CosaApi.Status) {
+        if (!::slider.isInitialized) return
         tvName.text = s.name
         val temp = liveNum("temperature") ?: s.temperature
         val hum = liveNum("humidity") ?: s.humidity
         val combi = live.optString("combiState", "").ifEmpty { s.raw.optJSONObject("endpoint")?.optString("combiState") ?: "" }
         val devConn = live.optJSONObject("device")?.opt("isConnected")?.toString()
+            ?: s.raw.optJSONObject("endpoint")?.optJSONObject("device")?.opt("isConnected")?.toString()
+        val connected = devConn == "true" || (temp != null && combi != "connectionLost")
+        tvHeader.text = "Ev · " + when { combi == "connectionLost" -> "Bağlantı yok"; connected -> "Bağlı"; else -> "…" }
         tvTemp.text = fmt(temp)
-        val parts = mutableListOf<String>()
-        hum?.let { parts += "Nem %${it.toInt()}" }
-        when {
-            devConn == "true" || (temp != null && combi != "connectionLost") -> parts += "Bağlı"
-            combi == "connectionLost" -> parts += "⚠ Termostat bağlantısı yok"
-        }
-        if (socket?.connected != true) parts += "canlı bağlantı bekleniyor"
-        tvInfo.text = parts.joinToString("  •  ")
-        tvFlame.text = when (combi) { "on" -> "🔥 Kombi yanıyor"; "off" -> "Kombi beklemede"; else -> "" }
-        tvFlame.setTextColor(if (combi == "on") accent else dim)
-        if (pendingTarget == null) tvTarget.text = if (curOpt(s) == "frozen") "Kapalı" else fmt(currentTargetOf(s))
+        tvHum.text = hum?.let { "Nem %${String.format(Locale("tr"), "%.0f", it)}" } ?: ""
+        val on = combi == "on"
+        tvPill.text = if (on) "🔥 Yanıyor" else "Beklemede"
+        tvPill.setTextColor(if (on) Ui.ORANGE else Ui.GRAY)
+        tvPill.background = Ui.round(if (on) Ui.ORANGE_DARK else Ui.CARD2, dp(99).toFloat())
 
-        val opt = live.optString("option", "").ifEmpty { s.option }
+        val opt = curOpt(s)
         val mod = live.optString("mode", "").ifEmpty { s.mode }
-        btnOption?.text = "Durum: " + (optionNames[opt] ?: opt)
-        btnMode?.text = "Mod: " + (modeNames[mod] ?: mod)
-        tvMsg.text = "Güncellendi: " + java.text.SimpleDateFormat("HH:mm:ss", Locale("tr")).format(java.util.Date())
+        if (pendingTarget == null) {
+            val t = currentTargetOf(s)
+            tvTarget.text = if (opt == "frozen") "Kapalı" else fmt(t)
+            t?.let { slider.value = it }
+        }
+        slider.enabledLook = opt in listOf("home", "away", "sleep", "custom")
+        tvOptIcon.text = Ui.OPTION_ICONS[opt] ?: "•"
+        tvOptIcon.background = Ui.circle(Ui.dark(Ui.optionColor(opt)))
+        tvOptVal.text = Ui.OPTION_NAMES[opt] ?: opt
+        tvModeIcon.text = Ui.MODE_ICONS[mod] ?: "•"
+        tvModeIcon.background = Ui.circle(Ui.dark(Ui.BLUE))
+        tvModeVal.text = Ui.MODE_NAMES[mod] ?: mod
+        tvMsg.text = "Güncellendi " + java.text.SimpleDateFormat("HH:mm", Locale("tr")).format(java.util.Date())
+        loadToday()
     }
 
     private fun changeTarget(delta: Double) {
@@ -427,6 +526,7 @@ class MainActivity : Activity() {
         val v = (Math.round((base + delta) * 10) / 10.0).coerceIn(5.0, 32.0)
         pendingTarget = v
         tvTarget.text = fmt(v)
+        slider.value = v
         ui.removeCallbacks(sendTarget)
         ui.postDelayed(sendTarget, 1200)   // art arda basışları tek istekte gönder
     }
