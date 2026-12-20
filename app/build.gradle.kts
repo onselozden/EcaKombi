@@ -11,8 +11,8 @@ android {
         applicationId = "com.dosbil.ecakombi"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     buildTypes {
@@ -29,5 +29,9 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 
-// Harici kütüphane yok: sadece Android SDK
-dependencies {}
+// Orijinal uygulamadaki socket istemcisi (Engine.IO v3)
+dependencies {
+    implementation("io.socket:socket.io-client:1.0.2") {
+        exclude(group = "org.json", module = "json")
+    }
+}
