@@ -27,6 +27,11 @@ class MainActivity : Activity() {
     private var status: CosaApi.Status? = null
     private var pendingTarget: Double? = null
 
+    // Socket'ten gelen canlı veri (sıcaklık, nem, kombi durumu)
+    private var socket: CosaSocket? = null
+    private val live = JSONObject()
+    private val sockLog = ArrayDeque<String>()
+
     // Renkler
     private val bg = Color.parseColor("#0F1115")
     private val card = Color.parseColor("#1A1D24")
@@ -58,6 +63,41 @@ class MainActivity : Activity() {
 
     override fun onResume() { super.onResume(); if (current != null) ui.post(refreshLoop) }
     override fun onPause() { super.onPause(); ui.removeCallbacks(refreshLoop) }
+    override fun onDestroy() { super.onDestroy(); socket?.disconnect() }
+
+    // ---------- socket ----------
+    private fun log(m: String) {
+        val t = java.text.SimpleDateFormat("HH:mm:ss", Locale("tr")).format(java.util.Date())
+        synchronized(sockLog) { sockLog.addLast("$t $m"); while (sockLog.size > 40) sockLog.removeFirst() }
+    }
+
+    private fun startSocket() {
+        val t = api.token ?: return
+        if (socket == null) {
+            prefs.getString("live_" + current?.id, null)?.let { runCatching { merge(JSONObject(it)) } }
+            socket = CosaSocket(t, { id, data ->
+                if (id == current?.id) ui.post {
+                    merge(data)
+                    prefs.edit().putString("live_$id", live.toString()).apply()
+                    status?.let { render(it) }
+                }
+            }, { m -> log(m) })
+        }
+        socket!!.endpointId = current?.id
+        try { socket!!.connect() } catch (e: Exception) { log("socket açılamadı: $e") }
+    }
+
+    private fun merge(d: JSONObject) {
+        d.keys().forEach { k ->
+            val v = d.get(k)
+            val old = live.optJSONObject(k)
+            if (v is JSONObject && old != null) v.keys().forEach { kk -> old.put(kk, v.get(kk)) }
+            else live.put(k, v)
+        }
+    }
+
+    private fun liveNum(k: String): Double? =
+        live.opt(k)?.let { (it as? Number)?.toDouble() ?: it.toString().toDoubleOrNull() }
 
     // ---------- yardımcılar ----------
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -159,6 +199,7 @@ class MainActivity : Activity() {
                 val saved = prefs.getString("endpoint", null)
                 current = list.firstOrNull { it.id == saved } ?: list[0]
                 showMain()
+                startSocket()
                 ui.post(refreshLoop)
             }
         }, { m -> Toast.makeText(this, m, Toast.LENGTH_LONG).show(); showLogin() })
@@ -243,7 +284,10 @@ class MainActivity : Activity() {
     }
 
     private fun showRaw() {
-        val raw = status?.raw?.toString(2) ?: "Veri yok"
+        val logs = synchronized(sockLog) { sockLog.joinToString("\n") }
+        val raw = "SOCKET (${if (socket?.connected == true) "bağlı" else "bağlı değil"})\n" + logs +
+            "\n\nCANLI VERİ\n" + live.toString(2) +
+            "\n\nREST\n" + (status?.raw?.toString(2) ?: "Veri yok")
         val tv = TextView(this).apply {
             text = raw; textSize = 11f; setTextIsSelectable(true)
             typeface = Typeface.MONOSPACE; setPadding(dp(16), dp(16), dp(16), dp(16))
@@ -267,13 +311,18 @@ class MainActivity : Activity() {
                 current = endpoints[i]
                 prefs.edit().putString("endpoint", current!!.id).apply()
                 tvName.text = current!!.name
-                status = null; refresh()
+                status = null
+                synchronized(live) { live.keys().asSequence().toList().forEach { live.remove(it) } }
+                socket?.endpointId = current!!.id
+                socket?.getEndpoint(current!!.id)
+                refresh()
             }.show()
     }
 
     private fun refresh() {
         val ep = current ?: return
         if (pendingTarget != null) return
+        socket?.let { if (it.connected) it.getEndpoint(ep.id) else try { it.connect() } catch (_: Exception) {} }
         bgTask({
             val s = api.getStatus(ep.id)
             ui.post { status = s; render(s) }
@@ -288,17 +337,27 @@ class MainActivity : Activity() {
 
     private fun render(s: CosaApi.Status) {
         tvName.text = s.name
-        tvTemp.text = fmt(s.temperature)
+        val temp = liveNum("temperature") ?: s.temperature
+        val hum = liveNum("humidity") ?: s.humidity
+        val combi = live.optString("combiState", "").ifEmpty { s.raw.optJSONObject("endpoint")?.optString("combiState") ?: "" }
+        val devConn = live.optJSONObject("device")?.opt("isConnected")?.toString()
+        tvTemp.text = fmt(temp)
         val parts = mutableListOf<String>()
-        s.humidity?.let { parts += "Nem %${it.toInt()}" }
-        when (s.connected) { true -> parts += "Bağlı"; false -> parts += "⚠ Termostat bağlantısı yok"; null -> {} }
+        hum?.let { parts += "Nem %${it.toInt()}" }
+        when {
+            devConn == "true" || (temp != null && combi != "connectionLost") -> parts += "Bağlı"
+            combi == "connectionLost" -> parts += "⚠ Termostat bağlantısı yok"
+        }
+        if (socket?.connected != true) parts += "canlı bağlantı bekleniyor"
         tvInfo.text = parts.joinToString("  •  ")
-        tvFlame.text = when (s.combiOn) { true -> "🔥 Kombi yanıyor"; false -> "Kombi beklemede"; null -> "" }
-        tvFlame.setTextColor(if (s.combiOn == true) accent else dim)
+        tvFlame.text = when (combi) { "on" -> "🔥 Kombi yanıyor"; "off" -> "Kombi beklemede"; else -> "" }
+        tvFlame.setTextColor(if (combi == "on") accent else dim)
         if (pendingTarget == null) tvTarget.text = if (s.option == "frozen") "Kapalı" else fmt(currentTargetOf(s))
 
-        optionButtons.forEach { (k, b) -> b.background = bgShape(if (k == s.option) accent else card, 12) }
-        modeButtons.forEach { (k, b) -> b.background = bgShape(if (k == s.mode) accent else card, 12) }
+        val opt = live.optString("option", "").ifEmpty { s.option }
+        val mod = live.optString("mode", "").ifEmpty { s.mode }
+        optionButtons.forEach { (k, b) -> b.background = bgShape(if (k == opt) accent else card, 12) }
+        modeButtons.forEach { (k, b) -> b.background = bgShape(if (k == mod) accent else card, 12) }
         tvMsg.text = "Güncellendi: " + java.text.SimpleDateFormat("HH:mm:ss", Locale("tr")).format(java.util.Date())
     }
 
