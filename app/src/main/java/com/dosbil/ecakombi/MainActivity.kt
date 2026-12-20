@@ -134,8 +134,11 @@ class MainActivity : Activity() {
     private fun bgTask(work: () -> Unit, onError: (String) -> Unit = { showMsg(it) }) {
         Thread {
             try { work() } catch (e: CosaApi.ApiException) {
-                if (e.message?.contains("Oturum") == true) ui.post { logout() }
-                else ui.post { onError(e.message ?: "Hata") }
+                if (e.message?.contains("Oturum") == true) {
+                    // Oturum düşerse kayıtlı bilgilerle sessizce yeniden gir, tekrar dene
+                    val ok = relogin() && runCatching { work() }.isSuccess
+                    if (!ok) ui.post { logout() }
+                } else ui.post { onError(e.message ?: "Hata") }
             } catch (e: Exception) {
                 ui.post { onError("Bağlantı hatası: ${e.javaClass.simpleName} ${e.message ?: ""}") }
             }
@@ -176,13 +179,30 @@ class MainActivity : Activity() {
             val e = email.text.toString().trim().lowercase(Locale.ROOT); val p = pass.text.toString()
             bgTask({
                 val t = api.login(e, p)
-                prefs.edit().putString("token", t).putString("email", e).apply()
+                prefs.edit().putString("token", t).putString("email", e).putString("pw", p).apply()
                 ui.post { loadEndpoints() }
             }, { m -> err.text = m; btn.isEnabled = true })
         }
         root.addView(btn, lp(h = dp(52), top = 24))
         root.addView(err, lp(top = 16))
         setContentView(root)
+    }
+
+    @Synchronized private fun relogin(): Boolean {
+        val e = prefs.getString("email", null) ?: return false
+        val p = prefs.getString("pw", null) ?: return false
+        return runCatching {
+            val t = api.login(e, p)
+            prefs.edit().putString("token", t).apply()
+            socket?.disconnect(); socket = null
+            ui.post { startSocket() }
+        }.isSuccess
+    }
+
+    private fun confirmLogout() {
+        AlertDialog.Builder(this).setMessage("Hesaptan çıkılsın mı?")
+            .setPositiveButton("Çıkış") { _, _ -> prefs.edit().remove("pw").apply(); logout() }
+            .setNegativeButton("Vazgeç", null).show()
     }
 
     private fun logout() {
@@ -231,7 +251,7 @@ class MainActivity : Activity() {
         top.addView(tvName, lp(0, weight = 1f))
         if (endpoints.size > 1) top.addView(button("Cihaz") { pickDevice() }, lp(LinearLayout.LayoutParams.WRAP_CONTENT))
         top.addView(button("⟳") { refresh() }, lp(dp(52)).apply { leftMargin = dp(8) })
-        top.addView(button("Çıkış") { logout() }, lp(LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
+        top.addView(button("Çıkış") { confirmLogout() }, lp(LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
         root.addView(top)
         val u = userInfo?.optJSONObject("user") ?: userInfo
         tvUser = text("Hesap: " + (u?.optString("email") ?: "?") + "  •  " + (u?.optString("id")?.take(8) ?: "?"), 12f, dim)

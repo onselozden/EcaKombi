@@ -54,6 +54,17 @@ class ReportActivity : Activity() {
         root.addView(tvSum)
 
         chart = ChartView(this)
+        // Sağa/sola kaydırarak gün değiştir
+        val gd = android.view.GestureDetector(this, object : android.view.GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: android.view.MotionEvent) = true
+            override fun onFling(e1: android.view.MotionEvent?, e2: android.view.MotionEvent, vx: Float, vy: Float): Boolean {
+                val dx = e2.x - (e1?.x ?: e2.x)
+                if (Math.abs(dx) < dp(60) || Math.abs(vx) < Math.abs(vy)) return false
+                if (dx > 0) { dayOffset--; load() } else if (dayOffset < 0) { dayOffset++; load() }
+                return true
+            }
+        })
+        chart.setOnTouchListener { _, ev -> gd.onTouchEvent(ev) }
         root.addView(chart, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
         val legend = TextView(this).apply {
