@@ -35,12 +35,16 @@ class ScheduleActivity : Activity() {
     private lateinit var tvInfo: TextView
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-    private fun tv(s: String, size: Float, color: Int = Color.WHITE, bold: Boolean = false) = TextView(this).apply {
+    private fun tv(s: String, size: Float, color: Int = Ui.FG, bold: Boolean = false) = TextView(this).apply {
         text = s; textSize = size; setTextColor(color); if (bold) typeface = Typeface.DEFAULT_BOLD
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Ui.load(this)
+        window.navigationBarColor = Ui.BG
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = if (Ui.light) View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR else 0
         window.statusBarColor = Ui.BG
         api.token = intent.getStringExtra("token")
         endpointId = intent.getStringExtra("endpoint") ?: ""
@@ -101,7 +105,7 @@ class ScheduleActivity : Activity() {
         dayRow.removeAllViews()
         for (k in 0..6) {
             val sel = k == day
-            val c = tv(dayShort[k], 13f, if (sel) Color.BLACK else Color.WHITE, sel).apply {
+            val c = tv(dayShort[k], 13f, if (sel) Color.BLACK else Ui.FG, sel).apply {
                 gravity = Gravity.CENTER; background = Ui.circle(if (sel) Ui.ORANGE else Ui.CARD)
                 setOnClickListener { selectDay(k) }
             }
@@ -121,7 +125,7 @@ class ScheduleActivity : Activity() {
             }
             row.addView(tv(TimelineView.hhmm(m), 17f), LinearLayout.LayoutParams(dp(64), -2))
             row.addView(tv(Ui.OPTION_ICONS[o] ?: "•", 16f).apply {
-                gravity = Gravity.CENTER; background = Ui.circle(Ui.dark(Ui.optionColor(o)))
+                gravity = Gravity.CENTER; background = Ui.circle(Ui.tint(Ui.optionColor(o)))
             }, LinearLayout.LayoutParams(dp(30), dp(30)))
             row.addView(tv(Ui.OPTION_NAMES[o] ?: o, 16f).apply { setPadding(dp(10), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
             val t = temps.optDouble(o)

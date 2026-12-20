@@ -24,18 +24,22 @@ class ReportActivity : Activity() {
     private var dayOffset = 0          // 0 = son 24 saat, -1 = dün ...
     private var endpointId = ""
 
-    private val bg = Color.BLACK
-    private val card = Color.parseColor("#1C1C1E")
-    private val dim = Color.parseColor("#8E8E93")
+    private val bg get() = Ui.BG
+    private val card get() = Ui.CARD
+    private val dim get() = Ui.GRAY
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun shape(c: Int) = GradientDrawable().apply { setColor(c); cornerRadius = dp(12).toFloat() }
     private fun btn(s: String, f: () -> Unit) = Button(this).apply {
-        text = s; isAllCaps = false; setTextColor(Color.WHITE); background = shape(card); setOnClickListener { f() }
+        text = s; isAllCaps = false; setTextColor(Ui.FG); background = shape(card); setOnClickListener { f() }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Ui.load(this)
+        window.navigationBarColor = Ui.BG
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = if (Ui.light) View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR else 0
         window.statusBarColor = bg
         api.token = intent.getStringExtra("token")
         endpointId = intent.getStringExtra("endpoint") ?: ""
@@ -45,7 +49,7 @@ class ReportActivity : Activity() {
         }
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         top.addView(btn("‹") { dayOffset--; load() }, LinearLayout.LayoutParams(dp(56), dp(48)))
-        tvDay = TextView(this).apply { setTextColor(Color.WHITE); textSize = 17f; gravity = Gravity.CENTER; typeface = Typeface.DEFAULT_BOLD }
+        tvDay = TextView(this).apply { setTextColor(Ui.FG); textSize = 17f; gravity = Gravity.CENTER; typeface = Typeface.DEFAULT_BOLD }
         top.addView(tvDay, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         top.addView(btn("›") { if (dayOffset < 0) { dayOffset++; load() } }, LinearLayout.LayoutParams(dp(56), dp(48)))
         root.addView(top)
@@ -142,10 +146,10 @@ class ChartView(ctx: Context) : View(ctx) {
     private val pIn = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FF9F0A"); strokeWidth = 2.5f * d; style = Paint.Style.STROKE }
     private val pOut = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#8E8E93"); strokeWidth = 2f * d; style = Paint.Style.STROKE }
     private val pTgt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#FFFFFF"); strokeWidth = 1.5f * d; style = Paint.Style.STROKE
+        color = Ui.FG; strokeWidth = 1.5f * d; style = Paint.Style.STROKE
         pathEffect = DashPathEffect(floatArrayOf(6 * d, 5 * d), 0f)
     }
-    private val pGrid = Paint().apply { color = Color.parseColor("#2C2C2E"); strokeWidth = 1f * d }
+    private val pGrid = Paint().apply { color = Ui.CARD2; strokeWidth = 1f * d }
     private val pTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#8E8E93"); textSize = 11f * d }
 
     fun set(p: List<P>, f: Long, t: Long) {

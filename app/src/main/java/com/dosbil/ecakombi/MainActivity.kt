@@ -35,11 +35,11 @@ class MainActivity : Activity() {
     private var tvUser: TextView? = null
 
     // Renkler
-    private val bg = Color.BLACK
-    private val card = Color.parseColor("#1C1C1E")
+    private val bg get() = Ui.BG
+    private val card get() = Ui.CARD
     private val accent = Color.parseColor("#FF9F0A")
-    private val txt = Color.WHITE
-    private val dim = Color.parseColor("#8E8E93")
+    private val txt get() = Ui.FG
+    private val dim get() = Ui.GRAY
 
     // Ana ekran görünümleri
     private lateinit var tvName: TextView
@@ -61,6 +61,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Ui.load(this)
+        applyBars()
         window.statusBarColor = Ui.BG
         api.token = prefs.getString("token", null)
         api.logger = { m -> log("istek: $m") }
@@ -263,7 +265,7 @@ class MainActivity : Activity() {
         }
 
     private fun showMain() {
-        window.statusBarColor = Ui.BG
+        applyBars()
         val scroll = ScrollView(this).apply { setBackgroundColor(Ui.BG) }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(22), dp(18), dp(24))
@@ -366,8 +368,33 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun applyBars() {
+        window.statusBarColor = Ui.BG
+        window.navigationBarColor = Ui.BG
+        val flags = if (Ui.light) View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or (if (android.os.Build.VERSION.SDK_INT >= 26) View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0) else 0
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = flags
+    }
+
+    private fun pickTheme() {
+        val names = arrayOf("Siyah", "Beyaz")
+        AlertDialog.Builder(this).setTitle("Tema")
+            .setSingleChoiceItems(names, if (Ui.light) 1 else 0) { d, i ->
+                d.dismiss()
+                prefs.edit().putString("tema", if (i == 1) "beyaz" else "siyah").apply()
+                Ui.apply(i == 1); applyBars(); showMain()
+            }.show()
+    }
+
+    private fun showAbout() {
+        val v = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""
+        AlertDialog.Builder(this).setTitle("Hakkında")
+            .setMessage("ECA Kombi $v\n\nE.C.A. kombi termostatı için kumanda uygulaması.\n\nHazırlayan: Önsel Özden")
+            .setPositiveButton("Tamam", null).show()
+    }
+
     private fun showMenu() {
-        val items = mutableListOf("Yenile", "Ham veri")
+        val items = mutableListOf("Yenile", "Tema: " + (if (Ui.light) "Beyaz" else "Siyah"), "Hakkında", "Ham veri")
         if (endpoints.size > 1) items.add(0, "Cihaz seç")
         items += "Çıkış"
         AlertDialog.Builder(this).setItems(items.toTypedArray()) { _, i ->
@@ -375,6 +402,8 @@ class MainActivity : Activity() {
                 "Cihaz seç" -> pickDevice()
                 "Yenile" -> { refresh(); loadToday(force = true) }
                 "Ham veri" -> showRaw()
+                "Hakkında" -> showAbout()
+                else -> if (items[i].startsWith("Tema")) pickTheme()
                 "Çıkış" -> confirmLogout()
             }
         }.show()
@@ -497,7 +526,7 @@ class MainActivity : Activity() {
         val on = combi == "on"
         tvPill.text = if (on) "🔥 Yanıyor" else "Beklemede"
         tvPill.setTextColor(if (on) Ui.ORANGE else Ui.GRAY)
-        tvPill.background = Ui.round(if (on) Ui.ORANGE_DARK else Ui.CARD2, dp(99).toFloat())
+        tvPill.background = Ui.round(if (on) Ui.tint(Ui.ORANGE) else Ui.CARD2, dp(99).toFloat())
 
         val opt = curOpt(s)
         val mod = live.optString("mode", "").ifEmpty { s.mode }
@@ -508,10 +537,10 @@ class MainActivity : Activity() {
         }
         slider.enabledLook = opt in listOf("home", "away", "sleep", "custom")
         tvOptIcon.text = Ui.OPTION_ICONS[opt] ?: "•"
-        tvOptIcon.background = Ui.circle(Ui.dark(Ui.optionColor(opt)))
+        tvOptIcon.background = Ui.circle(Ui.tint(Ui.optionColor(opt)))
         tvOptVal.text = Ui.OPTION_NAMES[opt] ?: opt
         tvModeIcon.text = Ui.MODE_ICONS[mod] ?: "•"
-        tvModeIcon.background = Ui.circle(Ui.dark(Ui.BLUE))
+        tvModeIcon.background = Ui.circle(Ui.tint(Ui.BLUE))
         tvModeVal.text = Ui.MODE_NAMES[mod] ?: mod
         tvMsg.text = "Güncellendi " + java.text.SimpleDateFormat("HH:mm", Locale("tr")).format(java.util.Date())
         loadToday()

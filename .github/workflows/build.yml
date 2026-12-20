@@ -11,6 +11,9 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v3
         with: { gradle-version: "8.7" }
+      - name: Sürüm
+        id: ver
+        run: echo "v=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> $GITHUB_OUTPUT
       - run: gradle assembleRelease
       - run: cp app/build/outputs/apk/release/*.apk EcaKombi.apk
       - uses: actions/upload-artifact@v4
@@ -19,7 +22,7 @@ jobs:
           path: EcaKombi.apk
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: EcaKombi v1.0.${{ github.run_number }}
+          tag_name: v${{ steps.ver.outputs.v }}.${{ github.run_number }}
+          name: ECA Kombi ${{ steps.ver.outputs.v }} (derleme ${{ github.run_number }})
           make_latest: true
           files: EcaKombi.apk

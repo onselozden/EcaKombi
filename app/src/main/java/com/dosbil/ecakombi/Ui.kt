@@ -8,11 +8,30 @@ import android.view.View
 
 /** iOS tarzı ortak renkler ve yardımcılar. */
 object Ui {
-    val BG = Color.BLACK
-    val CARD = Color.parseColor("#1C1C1E")
-    val CARD2 = Color.parseColor("#2C2C2E")
-    val SEP = Color.parseColor("#3A3A3C")
-    val GRAY = Color.parseColor("#8E8E93")
+    // Tema: Siyah (varsayılan) / Beyaz — prefs "tema" ile saklanır
+    var light = false; private set
+    var BG = Color.BLACK; private set
+    var FG = Color.WHITE; private set
+    var CARD = Color.parseColor("#1C1C1E"); private set
+    var CARD2 = Color.parseColor("#2C2C2E"); private set
+    var SEP = Color.parseColor("#3A3A3C"); private set
+    var GRAY = Color.parseColor("#8E8E93"); private set
+
+    fun load(ctx: android.content.Context) = apply(ctx.getSharedPreferences("kombi", 0).getString("tema", "siyah") == "beyaz")
+
+    fun apply(isLight: Boolean) {
+        light = isLight
+        if (isLight) {
+            BG = Color.parseColor("#F2F2F7"); FG = Color.BLACK; CARD = Color.WHITE
+            CARD2 = Color.parseColor("#E5E5EA"); SEP = Color.parseColor("#D1D1D6"); GRAY = Color.parseColor("#6E6E73")
+        } else {
+            BG = Color.BLACK; FG = Color.WHITE; CARD = Color.parseColor("#1C1C1E")
+            CARD2 = Color.parseColor("#2C2C2E"); SEP = Color.parseColor("#3A3A3C"); GRAY = Color.parseColor("#8E8E93")
+        }
+    }
+
+    /** Durum ikonu için soluk arka plan (temaya göre). */
+    fun tint(color: Int) = if (light) Color.argb(46, Color.red(color), Color.green(color), Color.blue(color)) else dark(color)
     val ORANGE = Color.parseColor("#FF9F0A")
     val ORANGE_DARK = Color.parseColor("#3A1F00")
     val BLUE = Color.parseColor("#0A84FF")
@@ -51,7 +70,7 @@ class VSlider(ctx: Context) : View(ctx) {
     private val d = resources.displayMetrics.density
     private val pBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.CARD2 }
     private val pFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.ORANGE }
-    private val pTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.ORANGE_DARK; textSize = 22 * d; textAlign = Paint.Align.CENTER }
+    private val pTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 22 * d; textAlign = Paint.Align.CENTER }
     private val clip = Path()
 
     override fun onDraw(c: Canvas) {
@@ -98,9 +117,9 @@ class TimelineView(ctx: Context) : View(ctx) {
 
     private val d = resources.displayMetrics.density
     private val pBlock = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val pHandle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val pHandle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.FG }
     private val pTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.GRAY; textSize = 11 * d }
-    private val pTip = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 14 * d; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
+    private val pTip = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.FG; textSize = 14 * d; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
     private val pTipBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.CARD2 }
     private val clip = Path()
     private var drag = -1

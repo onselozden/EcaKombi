@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Beyaz alev (kombi) -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M54,30 C60,40 70,47 70,61 C70,70.4 62.8,78 54,78 C45.2,78 38,70.4 38,61 C38,53 42.5,47.5 46,42 C47.5,47 50,50.5 53,52 C55.5,45 56.5,37 54,30 Z"/>
+    <path android:fillColor="#0A5CFF"
+        android:pathData="M54,58 C57,62 60,64.5 60,69 C60,72.3 57.3,75 54,75 C50.7,75 48,72.3 48,69 C48,65.5 50.5,63 54,58 Z"/>
+</vector>
