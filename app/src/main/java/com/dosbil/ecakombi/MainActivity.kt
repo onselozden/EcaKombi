@@ -403,8 +403,8 @@ class MainActivity : Activity() {
                 "Yenile" -> { refresh(); loadToday(force = true) }
                 "Ham veri" -> showRaw()
                 "Hakkında" -> showAbout()
-                else -> if (items[i].startsWith("Tema")) pickTheme()
                 "Çıkış" -> confirmLogout()
+                else -> if (items[i].startsWith("Tema")) pickTheme()
             }
         }.show()
     }
