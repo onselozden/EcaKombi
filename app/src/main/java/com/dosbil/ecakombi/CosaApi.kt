@@ -171,8 +171,10 @@ class CosaApi(var token: String? = null) {
     }
 
     /** mode: manual | schedule | auto */
-    fun setMode(id: String, mode: String) {
-        post("/api/endpoints/setMode", JSONObject().put("endpoint", id).put("mode", mode))
+    fun setMode(id: String, mode: String, option: String? = null) {
+        val b = JSONObject().put("endpoint", id).put("mode", mode)
+        if (option != null) b.put("option", option)   // manual için sunucu zorunlu tutuyor
+        post("/api/endpoints/setMode", b)
     }
 
     /** option: home | away | sleep | custom | frozen */

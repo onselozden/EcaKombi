@@ -598,7 +598,11 @@ class MainActivity : Activity() {
         val ep = current ?: return
         showMsg("Gönderiliyor…")
         bgTask({
-            api.setMode(ep.id, mode)
+            val opt = if (mode == "manual") {
+                val o = live.optString("option", "").ifEmpty { status?.option ?: "" }
+                if (o in listOf("home", "away", "sleep", "custom")) o else "home"
+            } else null
+            api.setMode(ep.id, mode, opt)
             ui.post { showMsg(""); refresh() }
         }, { m -> showError("Mod değiştirilemedi", m) })
     }
