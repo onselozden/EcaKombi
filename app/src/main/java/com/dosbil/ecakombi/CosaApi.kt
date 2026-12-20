@@ -52,6 +52,8 @@ class CosaApi(var token: String? = null) {
         return t
     }
 
+    fun getInfo(): JSONObject = post("/api/users/getInfo/")
+
     data class Endpoint(val id: String, val name: String)
 
     fun getEndpoints(): List<Endpoint> {

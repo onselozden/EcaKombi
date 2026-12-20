@@ -31,6 +31,8 @@ class MainActivity : Activity() {
     private var socket: CosaSocket? = null
     private val live = JSONObject()
     private val sockLog = ArrayDeque<String>()
+    private var userInfo: JSONObject? = null
+    private var tvUser: TextView? = null
 
     // Renkler
     private val bg = Color.parseColor("#0F1115")
@@ -192,6 +194,7 @@ class MainActivity : Activity() {
                 FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER))
         })
         bgTask({
+            userInfo = runCatching { api.getInfo() }.getOrNull()
             val list = api.getEndpoints()
             ui.post {
                 endpoints = list
@@ -223,6 +226,9 @@ class MainActivity : Activity() {
         top.addView(button("⟳") { refresh() }, lp(dp(52)).apply { leftMargin = dp(8) })
         top.addView(button("Çıkış") { logout() }, lp(LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
         root.addView(top)
+        val u = userInfo?.optJSONObject("user") ?: userInfo
+        tvUser = text("Hesap: " + (u?.optString("email") ?: "?") + "  •  " + (u?.optString("id")?.take(8) ?: "?"), 12f, dim)
+        root.addView(tvUser, lp(top = 4))
 
         // Sıcaklık kartı
         val big = LinearLayout(this).apply {
@@ -287,6 +293,7 @@ class MainActivity : Activity() {
         val logs = synchronized(sockLog) { sockLog.joinToString("\n") }
         val raw = "SOCKET (${if (socket?.connected == true) "bağlı" else "bağlı değil"})\n" + logs +
             "\n\nCANLI VERİ\n" + live.toString(2) +
+            "\n\nKULLANICI\n" + (userInfo?.toString(2) ?: "-") +
             "\n\nREST\n" + (status?.raw?.toString(2) ?: "Veri yok")
         val tv = TextView(this).apply {
             text = raw; textSize = 11f; setTextIsSelectable(true)
