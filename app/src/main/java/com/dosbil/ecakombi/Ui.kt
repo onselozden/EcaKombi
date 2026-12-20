@@ -56,12 +56,15 @@ object Ui {
         Color.rgb((Color.red(color) * f).toInt(), (Color.green(color) * f).toInt(), (Color.blue(color) * f).toInt())
 }
 
-/** Denetim Merkezi tarzı dikey sürgü (hedef sıcaklık). */
+/**
+ * Dikey ayar paneli. Değeri parmağın konumu değil, kaydırma miktarı belirler:
+ * her kısa kaydırma (yaklaşık 18 dp) 0,1° artırır/azaltır ve tık diye titreşir.
+ */
 class VSlider(ctx: Context) : View(ctx) {
     var min = 15.0
     var max = 28.0
     var value = 21.0
-        set(v) { field = v.coerceIn(min, max); invalidate() }
+        set(v) { field = (Math.round(v.coerceIn(min, max) * 10) / 10.0); invalidate() }
     var onChange: ((Double) -> Unit)? = null
     var onRelease: ((Double) -> Unit)? = null
     var enabledLook = true
@@ -70,38 +73,78 @@ class VSlider(ctx: Context) : View(ctx) {
     private val d = resources.displayMetrics.density
     private val pBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.CARD2 }
     private val pFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.ORANGE }
-    private val pTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 22 * d; textAlign = Paint.Align.CENTER }
+    private val pTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 20 * d; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
+    private val pHint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 15 * d; textAlign = Paint.Align.CENTER }
     private val clip = Path()
+    private val stepPx get() = 18 * d
+    private var lastY = 0f
+    private var acc = 0f
+    private var moved = 0
+
+    private val vib: android.os.Vibrator? by lazy {
+        if (android.os.Build.VERSION.SDK_INT >= 31)
+            (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager)?.defaultVibrator
+        else @Suppress("DEPRECATION") (context.getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator)
+    }
+
+    private fun tick() {
+        val v = vib ?: return
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 29)
+                v.vibrate(android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_TICK))
+            else v.vibrate(android.os.VibrationEffect.createOneShot(12, 80))
+        }
+    }
 
     override fun onDraw(c: Canvas) {
         val r = 26 * d
         val w = width.toFloat(); val h = height.toFloat()
         clip.reset(); clip.addRoundRect(RectF(0f, 0f, w, h), r, r, Path.Direction.CW)
         c.save(); c.clipPath(clip)
+        pBg.color = Ui.CARD2
         c.drawRect(0f, 0f, w, h, pBg)
         val frac = ((value - min) / (max - min)).toFloat()
         pFill.color = if (enabledLook) Ui.ORANGE else Ui.GRAY
         c.drawRect(0f, h * (1 - frac), w, h, pFill)
         c.restore()
-        c.drawText("🌡", w / 2, h - 14 * d, pTxt)
-    }
-
-    private fun valueAt(y: Float): Double {
-        val frac = 1 - (y / height).coerceIn(0f, 1f)
-        return Math.round((min + frac * (max - min)) * 10) / 10.0
+        // Üstte ok ipuçları, altta °C
+        val fillTop = h * (1 - frac)
+        pHint.color = if (fillTop < 30 * d) Color.WHITE else Ui.GRAY
+        c.drawText("▲", w / 2, 24 * d, pHint)
+        pTxt.color = if (frac > 0.12f) Color.WHITE else Ui.GRAY
+        c.drawText("°C", w / 2, h - 16 * d, pTxt)
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        if (!enabledLook) { if (e.action == MotionEvent.ACTION_UP) onRelease?.invoke(value); return true }
         when (e.action) {
-            MotionEvent.ACTION_DOWN -> { parent?.requestDisallowInterceptTouchEvent(true); return true }
-            MotionEvent.ACTION_MOVE -> { value = valueAt(e.y); onChange?.invoke(value) }
+            MotionEvent.ACTION_DOWN -> {
+                parent?.requestDisallowInterceptTouchEvent(true)
+                lastY = e.y; acc = 0f; moved = 0
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                acc += lastY - e.y; lastY = e.y
+                while (Math.abs(acc) >= stepPx) {
+                    val dir = if (acc > 0) 1 else -1
+                    acc -= dir * stepPx
+                    step(dir)
+                }
+            }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                value = valueAt(e.y); onChange?.invoke(value); onRelease?.invoke(value)
+                // Kısa bir hızlı kaydırma da en az bir adım sayılır
+                if (moved == 0 && Math.abs(acc) > 6 * d) step(if (acc > 0) 1 else -1)
                 parent?.requestDisallowInterceptTouchEvent(false)
+                if (moved != 0) onRelease?.invoke(value)
             }
         }
         return true
+    }
+
+    private fun step(dir: Int) {
+        if (!enabledLook) { moved++; return }
+        val old = value
+        value = value + 0.1 * dir
+        if (value != old) { moved++; tick(); onChange?.invoke(value) }
     }
 }
 
