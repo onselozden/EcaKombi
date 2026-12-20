@@ -57,8 +57,8 @@ object Ui {
 }
 
 /**
- * Dikey ayar paneli. Değeri parmağın konumu değil, kaydırma miktarı belirler:
- * her kısa kaydırma (yaklaşık 18 dp) 0,1° artırır/azaltır ve tık diye titreşir.
+ * Dikey ayar paneli. Her kaydırma (parmak kalkana kadar) yönüne göre
+ * sadece 0,1° artırır/azaltır ve tık diye titreşir.
  */
 class VSlider(ctx: Context) : View(ctx) {
     var min = 15.0
@@ -124,15 +124,10 @@ class VSlider(ctx: Context) : View(ctx) {
             }
             MotionEvent.ACTION_MOVE -> {
                 acc += lastY - e.y; lastY = e.y
-                while (Math.abs(acc) >= stepPx) {
-                    val dir = if (acc > 0) 1 else -1
-                    acc -= dir * stepPx
-                    step(dir)
-                }
+                // Her kaydırma (parmak kalkana kadar) en fazla bir adım: ±0,1°
+                if (moved == 0 && Math.abs(acc) >= 12 * d) step(if (acc > 0) 1 else -1)
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                // Kısa bir hızlı kaydırma da en az bir adım sayılır
-                if (moved == 0 && Math.abs(acc) > 6 * d) step(if (acc > 0) 1 else -1)
                 parent?.requestDisallowInterceptTouchEvent(false)
                 if (moved != 0) onRelease?.invoke(value)
             }
