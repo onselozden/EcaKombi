@@ -50,6 +50,8 @@ class MainActivity : Activity() {
     private lateinit var tvMsg: TextView
     private val optionButtons = mutableMapOf<String, Button>()
     private val modeButtons = mutableMapOf<String, Button>()
+    private var tvMode: TextView? = null
+    private val modeNames = linkedMapOf("manual" to "Manuel", "schedule" to "Haftalık Program", "auto" to "Otomatik")
 
     private val refreshLoop = object : Runnable {
         override fun run() { refresh(); ui.postDelayed(this, 30_000) }
@@ -225,6 +227,7 @@ class MainActivity : Activity() {
         }
         top.addView(tvName, lp(0, weight = 1f))
         if (endpoints.size > 1) top.addView(button("Cihaz") { pickDevice() }, lp(LinearLayout.LayoutParams.WRAP_CONTENT))
+        top.addView(button("Mod") { pickMode() }, lp(LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
         top.addView(button("⟳") { refresh() }, lp(dp(52)).apply { leftMargin = dp(8) })
         top.addView(button("Çıkış") { logout() }, lp(LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
         root.addView(top)
@@ -273,16 +276,9 @@ class MainActivity : Activity() {
         }
         root.addView(optRow, lp(top = 8))
 
-        // Mod
-        root.addView(text("Mod", 14f, dim), lp(top = 18))
-        val modes = listOf("manual" to "Manuel", "schedule" to "Program", "auto" to "Otomatik")
-        val modeRow = LinearLayout(this)
-        modes.forEachIndexed { i, (k, label) ->
-            val b = button(label) { setMode(k) }
-            modeButtons[k] = b
-            modeRow.addView(b, lp(0, dp(48), 1f).apply { if (i > 0) leftMargin = dp(6) })
-        }
-        root.addView(modeRow, lp(top = 8))
+        // Mod: ana ekranda değil, ayrı menüden (yanlışlıkla değişmesin)
+        tvMode = text("", 14f, dim)
+        root.addView(tvMode, lp(top = 18))
 
         tvMsg = text("", 13f, dim).apply { gravity = Gravity.CENTER }
         root.addView(tvMsg, lp(top = 20))
@@ -310,6 +306,19 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "Kopyalandı", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Kapat", null)
+            .show()
+    }
+
+    private fun pickMode() {
+        val keys = modeNames.keys.toList()
+        val cur = live.optString("mode", "").ifEmpty { status?.mode ?: "" }
+        AlertDialog.Builder(this)
+            .setTitle("Mod seç")
+            .setSingleChoiceItems(modeNames.values.toTypedArray(), keys.indexOf(cur)) { d, i ->
+                d.dismiss()
+                if (keys[i] != cur) setMode(keys[i])
+            }
+            .setNegativeButton("Vazgeç", null)
             .show()
     }
 
@@ -366,7 +375,7 @@ class MainActivity : Activity() {
         val opt = live.optString("option", "").ifEmpty { s.option }
         val mod = live.optString("mode", "").ifEmpty { s.mode }
         optionButtons.forEach { (k, b) -> b.background = bgShape(if (k == opt) accent else card, 12) }
-        modeButtons.forEach { (k, b) -> b.background = bgShape(if (k == mod) accent else card, 12) }
+        tvMode?.text = "Mod: " + (modeNames[mod] ?: mod)
         tvMsg.text = "Güncellendi: " + java.text.SimpleDateFormat("HH:mm:ss", Locale("tr")).format(java.util.Date())
     }
 
